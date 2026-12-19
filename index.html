@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backrooms Level 0 VR</title>
+<style>
+  html,body{margin:0;height:100%;background:#b9a85e;overflow:hidden;font-family:system-ui,Segoe UI,Arial,sans-serif}
+  canvas{display:block}
+  #menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(60,52,20,.55);z-index:5}
+  #card{background:#e7dca0;color:#3b3412;padding:28px 32px;max-width:420px;border:3px solid #6b5f27;box-shadow:0 0 0 6px #e7dca0,0 8px 30px rgba(0,0,0,.45)}
+  h1{margin:0 0 4px;font-size:28px;letter-spacing:.04em}
+  p{margin:8px 0;line-height:1.4;font-size:15px}
+  button{font:inherit;font-size:16px;padding:10px 16px;margin:6px 8px 0 0;background:#4a4219;color:#f3ebc0;border:0;cursor:pointer}
+  button:hover:not(:disabled){background:#6b5f27}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  small{display:block;margin-top:12px;color:#6b5f27}
+  #hud{position:fixed;left:12px;bottom:10px;color:#f3ebc0;font-size:13px;text-shadow:0 1px 2px #000;display:none;z-index:4}
+</style>
+</head>
+<body>
+<div id="menu">
+  <div id="card">
+    <h1>LEVEL 0</h1>
+    <p>An endless stretch of empty yellow rooms. No monsters, no creatures, no entities of any kind. Just you, the hum of the lights and the damp carpet.</p>
+    <button id="btnDesktop">Enter on desktop</button>
+    <button id="btnVR" disabled>Checking VR...</button>
+    <small>Desktop: click to capture the mouse, WASD to walk, Shift to run, Esc to release.<br>
+    VR: left stick walks, right stick turns, works on Quest Browser and any WebXR headset.</small>
+  </div>
+</div>
+<div id="hud">WASD move &middot; Shift run &middot; Esc release mouse</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Constants ----------
+  var CHUNK = 20, RADIUS = 2, WALL_H = 3, EYE = 1.7, PLAYER_R = 0.32;
+  var FOG_COLOR = 0xc2b06a;
+
+  // ---------- Renderer / scene ----------
+  var renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.xr.enabled = true;
+  try { renderer.xr.setReferenceSpaceType('local-floor'); } catch (e) {}
+  document.body.appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(FOG_COLOR);
+  scene.fog = new THREE.Fog(FOG_COLOR, 6, 46);
+
+  var camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 80);
+  var rig = new THREE.Group();
+  rig.add(camera);
+  camera.position.y = EYE;
+  scene.add(rig);
+  rig.position.set(0, 0, 4);
+
+  scene.add(new THREE.AmbientLight(0xfff0c0, 0.78));
+  scene.add(new THREE.HemisphereLight(0xffffe0, 0xb08a40, 0.45));
+  var sun = new THREE.DirectionalLight(0xfff4cf, 0.35);
+  sun.position.set(0.4, 1, 0.3);
+  scene.add(sun);
+
+  var maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+  // ---------- Procedural textures ----------
+  function makeCanvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+  function noise(ctx, w, h, amount, seed) {
+    var img = ctx.getImageData(0, 0, w, h), d = img.data, s = seed;
+    for (var i = 0; i < d.length; i += 4) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      var n = ((s >>> 24) / 255 - 0.5) * amount;
+      d[i] += n; d[i + 1] += n; d[i + 2] += n;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function toTexture(canvas, rx, ry) {
+    var t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx || 1, ry || 1);
+    t.anisotropy = maxAniso;
+    return t;
+  }
+
+  // Wallpaper: olive-yellow with vertical columns of chevrons (2m x 2m tile)
+  function wallpaperTexture() {
+    var w = 256, h = 256, c = makeCanvas(w, h), g = c.getContext('2d');
+    g.fillStyle = '#b8c05a'; g.fillRect(0, 0, w, h);
+    // soft vertical bands
+    for (var x = 0; x < w; x += 64) {
+      var grad = g.createLinearGradient(x, 0, x + 64, 0);
+      grad.addColorStop(0, 'rgba(255,255,170,0.10)');
+      grad.addColorStop(0.5, 'rgba(255,255,170,0.0)');
+      grad.addColorStop(1, 'rgba(90,100,20,0.10)');
+      g.fillStyle = grad; g.fillRect(x, 0, 64, h);
+    }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (var col = 0; col < 4; col++) {
+      var x0 = col * 64;
+      for (var y = -8; y < h + 16; y += 20) {
+        g.strokeStyle = 'rgba(112,128,40,0.85)'; g.lineWidth = 5;
+        g.beginPath(); g.moveTo(x0 + 10, y + 14); g.lineTo(x0 + 32, y); g.lineTo(x0 + 54, y + 14); g.stroke();
+        g.strokeStyle = 'rgba(214,220,120,0.65)'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(x0 + 10, y + 18); g.lineTo(x0 + 32, y + 4); g.lineTo(x0 + 54, y + 18); g.stroke();
+      }
+    }
+    noise(g, w, h, 10, 7);
+    return toTexture(c, 1, 1);
+  }
+
+  // Carpet: warm tan, fine speckle (2m tile)
+  function carpetTexture() {
+    var w = 256, h = 256, c = makeCanvas(w, h), g = c.getContext('2d');
+    g.fillStyle = '#c8a24e'; g.fillRect(0, 0, w, h);
+    noise(g, w, h, 34, 21);
+    g.globalAlpha = 0.08;
+    for (var i = 0; i < 400; i++) {
+      g.fillStyle = i % 2 ? '#7a5a1c' : '#f0d27a';
+      g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 6, 1);
+    }
+    g.globalAlpha = 1;
+    return toTexture(c, 100, 100);
+  }
+
+  // Ceiling: stippled acoustic tiles with a recessed grid (2m tile)
+  function ceilingTexture() {
+    var w = 256, h = 256, c = makeCanvas(w, h), g = c.getContext('2d');
+    g.fillStyle = '#d3bf7c'; g.fillRect(0, 0, w, h);
+    noise(g, w, h, 26, 99);
+    g.fillStyle = 'rgba(110,88,30,0.35)';
+    for (var i = 0; i < 700; i++) g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    g.strokeStyle = '#8f7a38'; g.lineWidth = 6; g.strokeRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(240,226,160,0.8)'; g.lineWidth = 2; g.strokeRect(5, 5, w - 10, h - 10);
+    return toTexture(c, 100, 100);
+  }
+
+  var wallTex = wallpaperTexture();
+  var wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+  var pillarMat = new THREE.MeshLambertMaterial({ color: 0xe0d08c });
+  var skirtMat = new THREE.MeshLambertMaterial({ color: 0xe2dba9 });
+  var panelMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+  var panelGeo = new THREE.PlaneGeometry(2.4, 1.2);
+
+  var floorTex = carpetTexture(), ceilTex = ceilingTexture();
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200),
+    new THREE.MeshLambertMaterial({ map: floorTex }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  var ceiling = new THREE.Mesh(new THREE.PlaneGeometry(200, 200),
+    new THREE.MeshLambertMaterial({ map: ceilTex }));
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = WALL_H;
+  scene.add(ceiling);
+
+  // ---------- Deterministic random ----------
+  function hash(a, b) {
+    var h = (a * 374761393 + b * 668265263) | 0;
+    h = (h ^ (h >>> 13)) * 1274126177 | 0;
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  function rngFor(cx, cz) {
+    var a = hash(cx, cz) || 1;
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---------- Chunks ----------
+  var chunks = {};
+
+  function scaledBox(w, h, d) {
+    var geo = new THREE.BoxGeometry(w, h, d);
+    var uv = geo.attributes.uv;
+    // faces in order: +x, -x, +y, -y, +z, -z ; 4 vertices each
+    var extents = [d, d, 0, 0, w, w];
+    for (var f = 0; f < 6; f++) {
+      if (!extents[f]) continue;
+      for (var v = 0; v < 4; v++) {
+        var i = f * 4 + v;
+        uv.setXY(i, uv.getX(i) * extents[f] / 2, uv.getY(i) * h / 2);
+      }
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
+  function addWall(group, cols, x, z, w, d) {
+    var m = new THREE.Mesh(scaledBox(w, WALL_H, d), wallMat);
+    m.position.set(x, WALL_H / 2, z);
+    group.add(m);
+    var s = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.14, d + 0.04), skirtMat);
+    s.position.set(x, 0.07, z);
+    group.add(s);
+    cols.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+  }
+
+  function addPillar(group, cols, x, z, size) {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(size, WALL_H, size), pillarMat);
+    m.position.set(x, WALL_H / 2, z);
+    group.add(m);
+    var s = new THREE.Mesh(new THREE.BoxGeometry(size + 0.18, 0.16, size + 0.18), skirtMat);
+    s.position.set(x, 0.08, z);
+    group.add(s);
+    cols.push({ x0: x - size / 2, x1: x + size / 2, z0: z - size / 2, z1: z + size / 2 });
+  }
+
+  function buildChunk(cx, cz) {
+    var group = new THREE.Group(), cols = [], rnd = rngFor(cx, cz);
+    var ox = cx * CHUNK, oz = cz * CHUNK, spawn = (cx === 0 && cz === 0);
+
+    // ceiling light panels
+    for (var i = 0; i < 4; i++) {
+      for (var j = 0; j < 4; j++) {
+        if (rnd() < 0.18 && !spawn) continue;
+        var p = new THREE.Mesh(panelGeo, panelMat);
+        p.rotation.x = Math.PI / 2;
+        p.position.set(ox + 2.5 + i * 5, WALL_H - 0.01, oz + 2.5 + j * 5);
+        group.add(p);
+      }
+    }
+
+    // pillars
+    var np = 2 + Math.floor(rnd() * 3);
+    for (var k = 0; k < np; k++) {
+      var px = ox + 2 + Math.floor(rnd() * 8) * 2, pz = oz + 2 + Math.floor(rnd() * 8) * 2;
+      if (spawn && Math.hypot(px, pz) < 4) continue;
+      addPillar(group, cols, px, pz, 1.2);
+    }
+    if (spawn) addPillar(group, cols, 3, -5, 1.2);
+
+    // wall segments
+    var nw = 3 + Math.floor(rnd() * 4);
+    for (var n = 0; n < nw; n++) {
+      var horizontal = rnd() < 0.5;
+      var len = 4 + Math.floor(rnd() * 4) * 2;
+      var wx = ox + 2 + Math.floor(rnd() * 8) * 2, wz = oz + 2 + Math.floor(rnd() * 8) * 2;
+      if (spawn && Math.hypot(wx, wz) < 10) continue;
+      if (horizontal) addWall(group, cols, wx, wz, len, 0.3);
+      else addWall(group, cols, wx, wz, 0.3, len);
+    }
+
+    scene.add(group);
+    return { group: group, cols: cols };
+  }
+
+  function disposeChunk(c) {
+    scene.remove(c.group);
+    c.group.traverse(function (o) {
+      if (o.isMesh && o.geometry !== panelGeo) o.geometry.dispose();
+    });
+  }
+
+  function updateChunks(x, z) {
+    var pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK), keep = {};
+    for (var dx = -RADIUS; dx <= RADIUS; dx++) {
+      for (var dz = -RADIUS; dz <= RADIUS; dz++) {
+        var key = (pcx + dx) + ',' + (pcz + dz);
+        keep[key] = true;
+        if (!chunks[key]) chunks[key] = buildChunk(pcx + dx, pcz + dz);
+      }
+    }
+    for (var k in chunks) {
+      if (!keep[k]) { disposeChunk(chunks[k]); delete chunks[k]; }
+    }
+  }
+
+  // ---------- Collision ----------
+  function collide(pos) {
+    var pcx = Math.floor(pos.x / CHUNK), pcz = Math.floor(pos.z / CHUNK);
+    for (var dx = -1; dx <= 1; dx++) {
+      for (var dz = -1; dz <= 1; dz++) {
+        var c = chunks[(pcx + dx) + ',' + (pcz + dz)];
+        if (!c) continue;
+        for (var i = 0; i < c.cols.length; i++) {
+          var b = c.cols[i];
+          var nx = Math.max(b.x0, Math.min(pos.x, b.x1));
+          var nz = Math.max(b.z0, Math.min(pos.z, b.z1));
+          var ddx = pos.x - nx, ddz = pos.z - nz, dist = Math.hypot(ddx, ddz);
+          if (dist < PLAYER_R) {
+            if (dist > 1e-6) {
+              pos.x = nx + ddx / dist * PLAYER_R;
+              pos.z = nz + ddz / dist * PLAYER_R;
+            } else {
+              // centre is inside the box: push out the shortest way
+              var l = pos.x - b.x0, r = b.x1 - pos.x, t = pos.z - b.z0, bt = b.z1 - pos.z;
+              var m = Math.min(l, r, t, bt);
+              if (m === l) pos.x = b.x0 - PLAYER_R;
+              else if (m === r) pos.x = b.x1 + PLAYER_R;
+              else if (m === t) pos.z = b.z0 - PLAYER_R;
+              else pos.z = b.z1 + PLAYER_R;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- Ambient hum ----------
+  var audioCtx = null;
+  function startHum() {
+    if (audioCtx) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      var master = audioCtx.createGain();
+      master.gain.value = 0.05;
+      master.connect(audioCtx.destination);
+      [60, 120.4, 181].forEach(function (f, i) {
+        var o = audioCtx.createOscillator();
+        var g = audioCtx.createGain();
+        o.type = i === 0 ? 'sawtooth' : 'sine';
+        o.frequency.value = f;
+        g.gain.value = i === 0 ? 0.35 : 0.2 / i;
+        o.connect(g); g.connect(master); o.start();
+      });
+    } catch (e) { audioCtx = null; }
+  }
+
+  // ---------- Input: desktop ----------
+  var keys = {}, yaw = 0, pitch = 0, locked = false, desktopActive = false;
+  var menu = document.getElementById('menu'), hud = document.getElementById('hud');
+
+  window.addEventListener('keydown', function (e) { keys[e.code] = true; });
+  window.addEventListener('keyup', function (e) { keys[e.code] = false; });
+  document.addEventListener('pointerlockchange', function () {
+    locked = document.pointerLockElement === renderer.domElement;
+    if (!locked && desktopActive && !renderer.xr.isPresenting) { menu.style.display = 'flex'; hud.style.display = 'none'; }
+  });
+  document.addEventListener('mousemove', function (e) {
+    if (!locked) return;
+    yaw -= e.movementX * 0.0022;
+    pitch -= e.movementY * 0.0022;
+    pitch = Math.max(-1.45, Math.min(1.45, pitch));
+  });
+
+  document.getElementById('btnDesktop').addEventListener('click', function () {
+    desktopActive = true;
+    menu.style.display = 'none'; hud.style.display = 'block';
+    startHum();
+    try {
+      var p = renderer.domElement.requestPointerLock();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  });
+  renderer.domElement.addEventListener('click', function () {
+    if (desktopActive && !locked && !renderer.xr.isPresenting) {
+      menu.style.display = 'none'; hud.style.display = 'block';
+      try { renderer.domElement.requestPointerLock(); } catch (e) {}
+    }
+  });
+
+  // ---------- Input: VR ----------
+  var btnVR = document.getElementById('btnVR'), vrSession = null;
+  if (navigator.xr && navigator.xr.isSessionSupported) {
+    navigator.xr.isSessionSupported('immersive-vr').then(function (ok) {
+      btnVR.disabled = !ok;
+      btnVR.textContent = ok ? 'Enter VR' : 'VR not available here';
+    }).catch(function () { btnVR.textContent = 'VR not available here'; });
+  } else {
+    btnVR.textContent = 'VR not available here';
+  }
+  btnVR.addEventListener('click', function () {
+    startHum();
+    navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] })
+      .then(function (session) {
+        vrSession = session;
+        renderer.xr.setSession(session);
+        menu.style.display = 'none'; hud.style.display = 'none';
+        camera.position.y = 0;
+        session.addEventListener('end', function () {
+          vrSession = null;
+          camera.position.y = EYE;
+          menu.style.display = 'flex';
+        });
+      })
+      .catch(function (err) { btnVR.textContent = 'Could not start VR'; console.warn(err); });
+  });
+
+  var turnReady = true;
+  var tmpDir = new THREE.Vector3(), tmpRight = new THREE.Vector3(), tmpHead = new THREE.Vector3(), tmpHead2 = new THREE.Vector3();
+
+  function headWorld(out) { camera.getWorldPosition(out); return out; }
+
+  function snapTurn(angle) {
+    headWorld(tmpHead);
+    rig.rotation.y += angle;
+    rig.updateMatrixWorld(true);
+    headWorld(tmpHead2);
+    rig.position.x += tmpHead.x - tmpHead2.x;
+    rig.position.z += tmpHead.z - tmpHead2.z;
+  }
+
+  function readXR() {
+    var out = { mx: 0, mz: 0, turn: 0 };
+    var session = renderer.xr.getSession();
+    if (!session) return out;
+    var sources = session.inputSources;
+    for (var i = 0; i < sources.length; i++) {
+      var s = sources[i], gp = s.gamepad;
+      if (!gp || !gp.axes) continue;
+      var ax = gp.axes.length >= 4 ? gp.axes[2] : gp.axes[0];
+      var ay = gp.axes.length >= 4 ? gp.axes[3] : gp.axes[1];
+      if (s.handedness === 'left') { out.mx = ax; out.mz = ay; }
+      else if (s.handedness === 'right') { out.turn = ax; }
+    }
+    return out;
+  }
+
+  // ---------- Main loop ----------
+  var clock = new THREE.Clock(), lastChunkKey = '';
+
+  function frame() {
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var inVR = renderer.xr.isPresenting;
+    var fwd = 0, strafe = 0, speed = 2.2;
+
+    if (inVR) {
+      var x = readXR();
+      var dz = Math.abs(x.mz) > 0.15 ? x.mz : 0, dx = Math.abs(x.mx) > 0.15 ? x.mx : 0;
+      fwd = -dz; strafe = dx; speed = 2.0;
+      if (Math.abs(x.turn) > 0.7) {
+        if (turnReady) { snapTurn(x.turn > 0 ? -Math.PI / 6 : Math.PI / 6); turnReady = false; }
+      } else if (Math.abs(x.turn) < 0.3) turnReady = true;
+    } else {
+      rig.rotation.y = yaw;
+      camera.rotation.x = pitch;
+      if (keys['KeyW'] || keys['ArrowUp']) fwd += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) fwd -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) strafe += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) strafe -= 1;
+      if (keys['ShiftLeft'] || keys['ShiftRight']) speed = 4.2;
+    }
+
+    if (fwd || strafe) {
+      camera.getWorldDirection(tmpDir);
+      tmpDir.y = 0;
+      if (tmpDir.lengthSq() < 1e-6) tmpDir.set(0, 0, -1);
+      tmpDir.normalize();
+      tmpRight.set(-tmpDir.z, 0, tmpDir.x);
+      var len = Math.hypot(fwd, strafe); if (len > 1) { fwd /= len; strafe /= len; }
+      rig.position.x += (tmpDir.x * fwd + tmpRight.x * strafe) * speed * dt;
+      rig.position.z += (tmpDir.z * fwd + tmpRight.z * strafe) * speed * dt;
+      collide(rig.position);
+    }
+
+    // keep chunks around the player and the floor / ceiling under them
+    var key = Math.floor(rig.position.x / CHUNK) + ',' + Math.floor(rig.position.z / CHUNK);
+    if (key !== lastChunkKey) { updateChunks(rig.position.x, rig.position.z); lastChunkKey = key; }
+    var sx = Math.round(rig.position.x / 2) * 2, sz = Math.round(rig.position.z / 2) * 2;
+    floor.position.set(sx, 0, sz);
+    ceiling.position.set(sx, WALL_H, sz);
+
+    renderer.render(scene, camera);
+  }
+
+  updateChunks(rig.position.x, rig.position.z);
+  renderer.setAnimationLoop(frame);
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+})();
+</script>
+</body>
+</html>
