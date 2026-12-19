@@ -75,7 +75,7 @@ var $ = function (id) { return document.getElementById(id); };
 
 // ---------- Renderer / scene ----------
 var CHUNK = 20, RADIUS = 2, EYE = 1.65, PLAYER_R = 0.32;
-var SEED = 1337, FOG = 0x2a2510;
+var SEED = 1337, FOG = 0x34341e;
 var renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -84,14 +84,14 @@ try { renderer.xr.setReferenceSpaceType('local-floor'); } catch (e) {}
 document.body.appendChild(renderer.domElement);
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(FOG);
-scene.fog = new THREE.Fog(FOG, 4, 38);
+scene.fog = new THREE.Fog(FOG, 5, 40);
 var camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 70);
 var rig = new THREE.Group();
 rig.add(camera); camera.position.y = EYE; scene.add(rig);
 rig.position.set(0, 0, 4);
-scene.add(new THREE.AmbientLight(0xd9c98a, 0.42));
-scene.add(new THREE.HemisphereLight(0xe8dca0, 0x5a4a22, 0.38));
-var lamp = new THREE.PointLight(0xffe9a8, 0.55, 16, 1.6);   // soft fill that follows the player
+scene.add(new THREE.AmbientLight(0xd5d6a0, 0.42));
+scene.add(new THREE.HemisphereLight(0xe0e2b0, 0x55543a, 0.38));
+var lamp = new THREE.PointLight(0xfff4d0, 0.55, 16, 1.6);   // soft fill that follows the player
 scene.add(lamp);
 var flash = new THREE.SpotLight(0xfff2d0, 0, 22, 0.42, 0.45, 1.2);
 camera.add(flash); flash.position.set(0.1, -0.1, 0); camera.add(flash.target); flash.target.position.set(0, 0, -5);
@@ -120,12 +120,12 @@ function tex(c, bump) {
 function damage(g, w, h, wall) {
   for (var i = 0; i < 5; i++) {           // vertical water streaks from the top
     var x = rnd() * w, len = h * (0.2 + rnd() * 0.5), gr = g.createLinearGradient(0, 0, 0, len);
-    gr.addColorStop(0, 'rgba(70,50,20,' + (0.10 + rnd() * 0.14) + ')'); gr.addColorStop(1, 'rgba(70,50,20,0)');
+    gr.addColorStop(0, 'rgba(70,50,20,' + (0.04 + rnd() * 0.06) + ')'); gr.addColorStop(1, 'rgba(70,50,20,0)');
     g.fillStyle = gr; g.fillRect(x, 0, 6 + rnd() * 22, len);
   }
-  for (var j = 0; j < 4; j++) blob(g, rnd() * w, rnd() * h, 25 + rnd() * 55, '60,45,18', 0.10 + rnd() * 0.12);
+  for (var j = 0; j < 4; j++) blob(g, rnd() * w, rnd() * h, 25 + rnd() * 55, '60,50,20', 0.05 + rnd() * 0.07);
   var gb = g.createLinearGradient(0, h * 0.8, 0, h);   // grime near the floor
-  gb.addColorStop(0, 'rgba(30,22,8,0)'); gb.addColorStop(1, 'rgba(30,22,8,0.38)');
+  gb.addColorStop(0, 'rgba(30,22,8,0)'); gb.addColorStop(1, 'rgba(30,26,10,0.2)');
   g.fillStyle = gb; g.fillRect(0, h * 0.8, w, h * 0.2);
   g.fillStyle = 'rgba(25,18,6,0.35)'; g.fillRect(0, 0, 2, h);    // paper seam
   grain(g, w, h, 16);
@@ -134,7 +134,7 @@ function damage(g, w, h, wall) {
 // ---------- Wall patterns (tile = 2m wide x 3m tall) ----------
 function wallCanvas(kind) {
   var w = 256, h = 384, c = cv(w, h), g = c.getContext('2d'), x, y;
-  var base = ['#85883f', '#8d8350', '#938748', '#7b7640', '#8f8548', '#8a8445', '#948a4c'][kind];
+  var base = ['#88894a', '#8c8a50', '#8f8d4e', '#84864a', '#8a8650', '#898b4c', '#8b8c4e'][kind];
   g.fillStyle = base; g.fillRect(0, 0, w, h);
   g.lineCap = g.lineJoin = 'round';
   if (kind === 0) {                       // chevron columns
@@ -176,6 +176,7 @@ function wallCanvas(kind) {
     g.strokeStyle = 'rgba(15,10,2,0.65)'; g.lineWidth = 3;
     for (x = 8; x < w; x += 128) g.strokeRect(x, ty + 18, 112, h - ty - 34);
   }
+  if (kind !== 4) { g.globalAlpha = 0.58; g.fillStyle = base; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
   damage(g, w, h, true);
   return c;
 }
@@ -188,7 +189,7 @@ function floorCanvas(kind, bump) {
     g.fillStyle = 'rgba(0,0,0,0.25)'; for (i = 0; i < 700; i++) g.fillRect(rnd() * w, rnd() * w, 1, 2 + rnd() * 4);
     return c;
   }
-  var cols = ['#76622f', '#695c36', '#7b673a'];
+  var cols = ['#7a7468', '#726e66', '#7e766a'];
   g.fillStyle = cols[kind]; g.fillRect(0, 0, w, w);
   for (i = 0; i < 2600; i++) {                       // pile fibres
     g.strokeStyle = rnd() < 0.5 ? 'rgba(36,26,8,0.20)' : 'rgba(200,170,100,0.16)'; g.lineWidth = 1;
@@ -210,11 +211,11 @@ function ceilCanvas(kind, bump) {
     if (kind === 1) { g.fillStyle = '#404040'; for (i = 0; i < 500; i++) g.fillRect(rnd() * w, rnd() * w, 3, 3); }
     return c;
   }
-  g.fillStyle = ['#a39565', '#9c9060', '#a8996a'][kind]; g.fillRect(0, 0, w, w);
+  g.fillStyle = ['#a6a384', '#a09d80', '#aaa586'][kind]; g.fillRect(0, 0, w, w);
   grain(g, w, w, 30);
   g.fillStyle = 'rgba(60,48,20,0.3)'; for (i = 0; i < (kind === 1 ? 600 : 250); i++) g.fillRect(rnd() * w, rnd() * w, 2, 2);
   if (kind === 2) { blob(g, 130, 120, 95, '70,48,16', 0.4); blob(g, 190, 60, 40, '60,40,12', 0.35); }
-  g.strokeStyle = '#5e5025'; g.lineWidth = 7; g.strokeRect(0, 0, w, w);
+  g.strokeStyle = '#6f6c4c'; g.lineWidth = 7; g.strokeRect(0, 0, w, w);
   g.strokeStyle = 'rgba(210,198,140,0.45)'; g.lineWidth = 2; g.strokeRect(6, 6, w - 12, w - 12);
   return c;
 }
@@ -222,8 +223,8 @@ function ceilCanvas(kind, bump) {
 var wallMats = [0, 1, 2, 3, 4, 5, 6].map(function (k) { return new THREE.MeshStandardMaterial({ map: tex(wallCanvas(k)), roughness: 0.93, metalness: 0 }); });
 var floorMats = [0, 1, 2].map(function (k) { return new THREE.MeshStandardMaterial({ map: tex(floorCanvas(k)), bumpMap: tex(floorCanvas(k, true), true), bumpScale: 1.2, roughness: 0.97 }); });
 var ceilMats = [0, 1, 2].map(function (k) { return new THREE.MeshStandardMaterial({ map: tex(ceilCanvas(k)), bumpMap: tex(ceilCanvas(k, true), true), bumpScale: 1.5, roughness: 0.95 }); });
-var pillarMat = new THREE.MeshStandardMaterial({ color: 0x8f8456, roughness: 0.9 });
-var skirtMat = new THREE.MeshStandardMaterial({ color: 0x9a9168, roughness: 0.85 });
+var pillarMat = new THREE.MeshStandardMaterial({ color: 0x8c8d4f, roughness: 0.92 });
+var skirtMat = new THREE.MeshStandardMaterial({ color: 0x9fa066, roughness: 0.85 });
 var panelGeo = new THREE.PlaneGeometry(2.3, 1.1);
 
 // ---------- Graffiti decals ----------
@@ -243,6 +244,10 @@ function grafCanvas(kind) {
 var GRAF = [0, 1, 2, 3, 4].map(function (k) { return new THREE.MeshStandardMaterial({ map: grafCanvas(k), transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }); });
 var grafGeo = new THREE.PlaneGeometry(1.7, 1.06);
 var patchMat = new THREE.MeshStandardMaterial({ color: 0x1b1409, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+
+var stairMat = new THREE.MeshStandardMaterial({ color: 0x6f5b2e, roughness: 0.97 });
+var frameMat = new THREE.MeshStandardMaterial({ color: 0x3a2f18, roughness: 0.7 });
+var glassMat = new THREE.MeshStandardMaterial({ color: 0xc9cf94, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
 
 // ---------- Deterministic world ----------
 function hash(a, b, s) {
@@ -289,7 +294,7 @@ function buildChunk(cx, cz) {
   var group = new THREE.Group(), cols = [], panels = [], r = rngFor(cx, cz, 1);
   var ox = cx * CHUNK, oz = cz * CHUNK, spawn = cx === 0 && cz === 0, H = chunkH(cx, cz);
   var rx = Math.floor(cx / 2), rz = Math.floor(cz / 2);
-  var wk = hash(rx, rz, SEED + 11) % 7; if (H > 3 && wk === 4) wk = 0;
+  var wk0 = hash(rx, rz, SEED + 11) % 10, wk = wk0 < 6 ? 6 : wk0 - 6; if (H > 3 && wk === 4) wk = 0;
   var wallMat = wallMats[wk], floorMat = floorMats[hash(rx, rz, SEED + 22) % 3], ceilMat = ceilMats[hash(rx, rz, SEED + 33) % 3];
   var i, j, k;
 
@@ -325,8 +330,9 @@ function buildChunk(cx, cz) {
   group.add(inst);
 
   // ---- random architecture ----
+  var avoid = [], steps = [];
   function near0(x, z, rad) { return spawn && Math.hypot(x, z) < rad; }
-  function pickMat() { return r() < 0.6 ? wallMat : wallMats[Math.floor(r() * wallMats.length)]; }
+  function pickMat() { return r() < 0.8 ? wallMat : wallMats[Math.floor(r() * wallMats.length)]; }
   function solid(w, h, d, x, y, z, m) {
     var o = new THREE.Mesh(scaledBox(w, h, d), m); o.position.set(x, y, z); group.add(o);
     cols.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }); return o;
@@ -357,7 +363,7 @@ function buildChunk(cx, cz) {
   if (spawn) { solid(1.2, H, 1.2, 3, H / 2, -5, pillarMat); skirt(1.2, 1.2, 3, -5, 0.18); }
 
   // plain wall segments, some with graffiti
-  var nw = 3 + Math.floor(r() * 4);
+  var nw = 1 + Math.floor(r() * 3);
   for (k = 0; k < nw; k++) {
     var hz = r() < 0.5, len = 4 + Math.floor(r() * 4) * 2, wx = ox + cell(8), wz = oz + cell(8), th = r() < 0.7 ? 0.3 : 0.6;
     if (near0(wx, wz, 10)) continue;
@@ -368,12 +374,13 @@ function buildChunk(cx, cz) {
   // walls with doorways and a lintel over the opening
   var nd = r() < 0.8 ? 1 + Math.floor(r() * 2) : 0;
   for (k = 0; k < nd; k++) {
-    var dh = r() < 0.5, L = 6 + Math.floor(r() * 3) * 2, gap = 1.4 + r() * 1.0, gp = (r() - 0.5) * (L - gap - 2.4);
+    var dh = r() < 0.5, L0 = 6 + Math.floor(r() * 3) * 2, gap = r() < 0.4 ? 2.5 + r() * 1.5 : 1.4 + r() * 1.0, L = Math.max(L0, Math.ceil(gap) + 4), gp = (r() - 0.5) * (L - gap - 2.4);
     var dx = ox + cell(8), dz = oz + cell(8), dm = pickMat();
     if (near0(dx, dz, 11)) continue;
     var s1 = wallAt(dh, dx, dz, -L / 2, gp - gap / 2, 0.3, dm); wallAt(dh, dx, dz, gp + gap / 2, L / 2, 0.3, dm);
     var lh = H - 2.25, lm = new THREE.Mesh(scaledBox(dh ? gap : 0.3, lh, dh ? 0.3 : gap), dm);
     lm.position.set(dh ? dx + gp : dx, 2.25 + lh / 2, dh ? dz : dz + gp); group.add(lm);
+    avoid.push({ x0: lm.position.x - (dh ? gap : 0.3) / 2, x1: lm.position.x + (dh ? gap : 0.3) / 2, z0: lm.position.z - (dh ? 0.3 : gap) / 2, z1: lm.position.z + (dh ? 0.3 : gap) / 2 });
     if (r() < 0.4) graffiti(s1);
   }
 
@@ -403,6 +410,7 @@ function buildChunk(cx, cz) {
   for (k = 0; k < nbk; k++) {
     var bw = 3 + Math.floor(r() * 5), bd = 2 + Math.floor(r() * 4), bm = new THREE.Mesh(scaledBox(bw, 0.6, bd), pickMat());
     bm.position.set(ox + bw / 2 + r() * (CHUNK - bw), H - 0.3, oz + bd / 2 + r() * (CHUNK - bd)); group.add(bm);
+    avoid.push({ x0: bm.position.x - bw / 2, x1: bm.position.x + bw / 2, z0: bm.position.z - bd / 2, z1: bm.position.z + bd / 2 });
   }
 
   // dark worn patches in the carpet
@@ -411,8 +419,55 @@ function buildChunk(cx, cz) {
     pm2.rotation.x = -Math.PI / 2; pm2.position.set(ox + 3 + r() * 14, 0.006, oz + 3 + r() * 14); if (!near0(pm2.position.x, pm2.position.z, 4)) group.add(pm2);
   }
 
+  // windows: walls with openings, sill, header, frame and a faint glass pane
+  function partAt(horiz, cx, cz, t0, t1, th, y0, y1, m, collide) {
+    var len = t1 - t0, mid = (t0 + t1) / 2, x = horiz ? cx + mid : cx, z = horiz ? cz : cz + mid, w = horiz ? len : th, d = horiz ? th : len, hh = y1 - y0;
+    var o = new THREE.Mesh(scaledBox(w, hh, d), m); o.position.set(x, y0 + hh / 2, z); group.add(o);
+    if (collide) cols.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+  }
+  var nwin = r() < 0.8 ? 1 + Math.floor(r() * 2) : 0;
+  for (k = 0; k < nwin; k++) {
+    var wh = r() < 0.5, WL = 6 + Math.floor(r() * 3) * 2, wx2 = ox + cell(8), wz2 = oz + cell(8), wmat = pickMat();
+    if (near0(wx2, wz2, 11)) continue;
+    var nop = 1 + Math.floor(r() * Math.min(3, Math.floor((WL - 1) / 2.6))), ww = 1.2 + r() * 0.6, sgw = WL / nop, cur = -WL / 2;
+    for (var oi = 0; oi < nop; oi++) {
+      var c = -WL / 2 + (oi + 0.5) * sgw, o0 = c - ww / 2, o1 = c + ww / 2;
+      if (o0 > cur + 0.05) wallAt(wh, wx2, wz2, cur, o0, 0.3, wmat);
+      partAt(wh, wx2, wz2, o0, o1, 0.3, 0, 0.9, wmat, true);
+      partAt(wh, wx2, wz2, o0, o1, 0.3, 2.1, H, wmat, false);
+      var fx = wh ? wx2 + c : wx2, fz = wh ? wz2 : wz2 + c;
+      var fr = function (w, h, d, ax, y) { if (wh) bx(group, frameMat, w, h, d, fx + ax, y, fz); else bx(group, frameMat, d, h, w, fx, y, fz + ax); };
+      fr(0.06, 1.2, 0.34, -ww / 2 + 0.03, 1.5); fr(0.06, 1.2, 0.34, ww / 2 - 0.03, 1.5);
+      fr(ww, 0.06, 0.34, 0, 2.07); fr(ww, 0.06, 0.34, 0, 0.93); fr(0.04, 1.2, 0.2, 0, 1.5);
+      var gl = new THREE.Mesh(new THREE.PlaneGeometry(ww, 1.2), glassMat); gl.position.set(fx, 1.5, fz); if (!wh) gl.rotation.y = Math.PI / 2; group.add(gl);
+      cur = o1;
+    }
+    if (WL / 2 > cur + 0.05) wallAt(wh, wx2, wz2, cur, WL / 2, 0.3, wmat);
+  }
+
+  // staircases up to a landing (cardinal direction, lower end first)
+  var nst = r() < 0.65 ? 1 : 0;
+  for (k = 0; k < nst; k++) {
+    var dv = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(r() * 4)], ns = H > 3 ? 5 + Math.floor(r() * 6) : 3 + Math.floor(r() * 3);
+    var rise = 0.2, run = 0.42, sw = 1.6 + r() * 0.8, land = 2.4, total = ns * run + land, hw = land / 2;
+    var s0x = ox + 3 + r() * 14, s0z = oz + 3 + r() * 14, ex = s0x + dv[0] * total, ez = s0z + dv[1] * total;
+    var fx0 = dv[0] ? Math.min(s0x, ex) : s0x - hw, fx1 = dv[0] ? Math.max(s0x, ex) : s0x + hw, fz0 = dv[1] ? Math.min(s0z, ez) : s0z - hw, fz1 = dv[1] ? Math.max(s0z, ez) : s0z + hw;
+    if (fx0 < ox + 0.5 || fx1 > ox + CHUNK - 0.5 || fz0 < oz + 0.5 || fz1 > oz + CHUNK - 0.5) continue;
+    if (spawn && fx1 > -8 && fx0 < 8 && fz1 > -8 && fz0 < 8) continue;
+    if (overlaps(cols, fx0, fx1, fz0, fz1, 0.4) || overlaps(avoid, fx0, fx1, fz0, fz1, 0.4)) continue;
+    var stepBox = function (t0, t1, w, h) {
+      var a = s0x + dv[0] * t0, b = s0x + dv[0] * t1, c2 = s0z + dv[1] * t0, d2 = s0z + dv[1] * t1;
+      var x0 = dv[0] ? Math.min(a, b) : s0x - w / 2, x1 = dv[0] ? Math.max(a, b) : s0x + w / 2, z0 = dv[1] ? Math.min(c2, d2) : s0z - w / 2, z1 = dv[1] ? Math.max(c2, d2) : s0z + w / 2;
+      var m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), stairMat); m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); group.add(m);
+      var nose = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.02, 0.03, z1 - z0 + 0.02), skirtMat); nose.position.set((x0 + x1) / 2, h + 0.0, (z0 + z1) / 2); group.add(nose);
+      steps.push({ x0: x0, x1: x1, z0: z0, z1: z1, h: h });
+    };
+    for (var si = 1; si <= ns; si++) stepBox((si - 1) * run, si * run, sw, si * rise);
+    stepBox(ns * run, total, land, ns * rise);
+  }
+
   scene.add(group);
-  return { group: group, cols: cols, panels: panels };
+  return { group: group, cols: cols, panels: panels, steps: steps };
 }
 function disposeChunk(c) {
   scene.remove(c.group);
@@ -462,6 +517,16 @@ function collide(pos) {
       }
     }
   }
+}
+
+// ---------- Ground height (stairs) ----------
+function groundAt(x, z) {
+  var pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK), best = 0;
+  for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) {
+    var c = chunks[(pcx + dx) + ',' + (pcz + dz)]; if (!c) continue;
+    for (var i = 0; i < c.steps.length; i++) { var b = c.steps[i]; if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && b.h > best) best = b.h; }
+  }
+  return best;
 }
 
 // ---------- Hazmat suit look ----------
@@ -607,9 +672,9 @@ function removePlayer(id) {
 function updatePlayers(dt) {
   for (var id in players) {
     var p = players[id], r = p.av.root, k = Math.min(1, dt * 10);
-    if (!p.ready) { r.position.set(p.tx, 0, p.tz); r.rotation.y = p.yaw; p.ready = true; }
+    if (!p.ready) { r.position.set(p.tx, p.ty, p.tz); r.rotation.y = p.yaw; p.ready = true; }
     var ox = r.position.x, oz = r.position.z;
-    r.position.x += (p.tx - r.position.x) * k; r.position.z += (p.tz - r.position.z) * k;
+    r.position.y += (p.ty - r.position.y) * k; r.position.x += (p.tx - r.position.x) * k; r.position.z += (p.tz - r.position.z) * k;
     var dy = Math.atan2(Math.sin(p.yaw - r.rotation.y), Math.cos(p.yaw - r.rotation.y)); r.rotation.y += dy * k;
     var sp = Math.hypot(r.position.x - ox, r.position.z - oz) / Math.max(dt, 0.001);
     p.speed += (sp - p.speed) * Math.min(1, dt * 6);
@@ -778,7 +843,7 @@ function hostGot(conn, m) {
     bcast({ t: 'join', id: m.id, name: m.name }, conn);
     setStatus(peerCount() + ' players in room ' + net.code + '.');
   } else if (m.t === 's' && conn.pid) {
-    var p = ensurePlayer(m.id); p.tx = m.x; p.tz = m.z; p.yaw = m.yaw; p.flash = !!m.f; p.held = m.h | 0;
+    var p = ensurePlayer(m.id); p.tx = m.x; p.tz = m.z; p.ty = m.y || 0; p.yaw = m.yaw; p.flash = !!m.f; p.held = m.h | 0;
     bcast(m, conn);
   } else if (m.t === 'name' && conn.pid) {
     ensurePlayer(m.id, m.name); bcast(m, conn);
@@ -817,13 +882,13 @@ function clientGot(m) {
     setStatus('Connected to room ' + net.code + '. ' + peerCount() + ' players.');
   } else if (m.t === 'join') { ensurePlayer(m.id, m.name); setStatus(peerCount() + ' players in room ' + net.code + '.'); }
   else if (m.t === 'leave') { removePlayer(m.id); setStatus(peerCount() + ' players in room ' + net.code + '.'); }
-  else if (m.t === 's') { if (m.id === net.id) return; var p = ensurePlayer(m.id); p.tx = m.x; p.tz = m.z; p.yaw = m.yaw; p.flash = !!m.f; p.held = m.h | 0; }
+  else if (m.t === 's') { if (m.id === net.id) return; var p = ensurePlayer(m.id); p.tx = m.x; p.tz = m.z; p.ty = m.y || 0; p.yaw = m.yaw; p.flash = !!m.f; p.held = m.h | 0; }
   else if (m.t === 'name') ensurePlayer(m.id, m.name);
 }
 var sendT = 0, myYaw = 0;
 function netTick(dt, x, z, yaw) {
   myYaw = yaw; sendT -= dt; if (sendT > 0 || net.role === 'none') return; sendT = 0.08;
-  var msg = { t: 's', id: net.id, x: x, z: z, yaw: yaw, f: me.flash ? 1 : 0, h: me.held | 0 };
+  var msg = { t: 's', id: net.id, y: rig.position.y, x: x, z: z, yaw: yaw, f: me.flash ? 1 : 0, h: me.held | 0 };
   if (net.role === 'host') bcast(msg); else if (net.hostConn && net.hostConn.open) net.hostConn.send(msg);
 }
 function setMyName(n) {
@@ -1071,6 +1136,7 @@ function frame() {
     collide(rig.position);
   }
   var moved = Math.hypot(rig.position.x - bx0, rig.position.z - bz0);
+  rig.position.y += (groundAt(rig.position.x, rig.position.z) - rig.position.y) * Math.min(1, dt * 14);
   rig.updateMatrixWorld(true); camera.getWorldPosition(headPos); camera.getWorldDirection(headDir);
   var key = Math.floor(headPos.x / CHUNK) + ',' + Math.floor(headPos.z / CHUNK);
   if (key !== lastKey) { updateChunks(headPos.x, headPos.z); lastKey = key; }
