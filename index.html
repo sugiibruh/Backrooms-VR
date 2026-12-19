@@ -733,7 +733,7 @@ function makeHand(side) {                         // fingers along -z, palm face
 }
 function makeFwdArm(side) {                       // hand pointing -z, suit sleeve trailing back along +z
   var g = makeHand(side);
-  cy(g, SUIT, 0.1, 0.075, 0.62, 0, 0, 0.34, 14).rotation.x = Math.PI / 2;
+  cy(g, SUIT, 0.075, 0.061, 0.62, 0, 0, 0.34, 14).rotation.x = Math.PI / 2;
   return g;
 }
 
@@ -747,7 +747,7 @@ function makeAvatar() {
     bx(leg, BOOT, 0.17, 0.13, 0.32, 0, -0.84, -0.05);
     body.add(leg); legs.push(leg);
     var arm = new THREE.Group(); arm.position.set(s * 0.3, 1.46, 0);
-    cy(arm, SUIT, 0.095, 0.075, 0.6, 0, -0.3, 0, 12);
+    cy(arm, SUIT, 0.075, 0.064, 0.6, 0, -0.3, 0, 12);
     var hd0 = makeHand(s); hd0.position.y = -0.64; hd0.rotation.x = -Math.PI / 2; hd0.userData.set(0.35, 0.4, 0.3); arm.add(hd0); arm.userData.hand = hd0;
     body.add(arm); arms.push(arm);
     if (s === 1) { var hold = new THREE.Group(); hold.position.set(0, -0.72, -0.08); arm.add(hold); items = addItems(hold); }
@@ -855,8 +855,8 @@ var ctrls = [0, 1].map(function (i) {
 var UP = new THREE.Vector3(0, 1, 0), _s = new THREE.Vector3(), _w = new THREE.Vector3(), _e = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _hp2 = new THREE.Vector3(), _hd2 = new THREE.Vector3(), _rt = new THREE.Vector3(), _dd = new THREE.Vector3();
 function makeVrArm() {
   function limb(rt, rb) { var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, 1, 12), SUIT); m.frustumCulled = false; m.visible = false; scene.add(m); return m; }
-  var elbow = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), SUIT); elbow.visible = false; elbow.frustumCulled = false; scene.add(elbow);
-  return { up: limb(0.08, 0.098), fore: limb(0.068, 0.085), elbow: elbow };
+  var elbow = new THREE.Mesh(new THREE.SphereGeometry(0.054, 14, 12), SUIT); elbow.visible = false; elbow.frustumCulled = false; scene.add(elbow);
+  return { up: limb(0.05, 0.058), fore: limb(0.047, 0.054), elbow: elbow };
 }
 function placeLimb(m, a, b) { _dd.subVectors(b, a); var len = _dd.length(); m.position.copy(a).addScaledVector(_dd, 0.5); m.quaternion.setFromUnitVectors(UP, _dd.normalize()); m.scale.set(1, Math.max(len, 0.01), 1); }
 function updateVrArm(c) {
@@ -867,7 +867,7 @@ function updateVrArm(c) {
   camera.getWorldPosition(_hp2); camera.getWorldDirection(_hd2); _hd2.y = 0; if (_hd2.lengthSq() < 1e-6) _hd2.set(0, 0, -1); _hd2.normalize();
   _rt.set(-_hd2.z, 0, _hd2.x);
   _s.copy(_hp2).addScaledVector(_rt, side * 0.19).addScaledVector(_hd2, -0.04); _s.y -= 0.24;
-  c.updateMatrixWorld(true); _w.set(0, 0, 0.03); c.localToWorld(_w);
+  c.updateMatrixWorld(true); _w.set(0, 0, 0.0); c.localToWorld(_w);
   _d.subVectors(_w, _s); var dist = _d.length(); if (dist < 0.05) return; _d.divideScalar(dist);
   var L = Math.max(0.29, dist / 1.98), half = dist / 2, hh = Math.sqrt(Math.max(0, L * L - half * half));
   _p.set(side * 0.35, -1, 0.15); _p.addScaledVector(_d, -_p.dot(_d)); _p.normalize();
@@ -894,7 +894,7 @@ function setupCtrlHand(c, handed) {
   var side = handed === 'left' ? -1 : 1;
   if (c.userData.hand) c.remove(c.userData.hand);
   if (c.userData.arm) { scene.remove(c.userData.arm.up); scene.remove(c.userData.arm.fore); scene.remove(c.userData.arm.elbow); }
-  var h = makeHand(side); cy(h, SUIT, 0.085, 0.07, 0.14, 0, 0, 0.09, 14).rotation.x = Math.PI / 2;
+  var h = makeHand(side);
   h.rotation.x = -0.3; c.add(h); c.userData.hand = h; c.userData.side = side; c.userData.arm = makeVrArm();
   if (side === -1) { var wr = makeWrist(); wr.position.set(side * 0.055, 0.01, 0.07); wr.rotation.y = side * Math.PI / 2; h.add(wr); c.userData.wrist = wr; drawWrist(wr); }
   if (side === 1) { var hold = new THREE.Group(); hold.position.set(0, 0.06, -0.1); h.add(hold); vrItems = addItems(hold); showHeld(vrItems, me.held); }
