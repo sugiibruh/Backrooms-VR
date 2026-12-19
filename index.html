@@ -733,7 +733,6 @@ function makeHand(side) {                         // fingers along -z, palm face
 }
 function makeFwdArm(side) {                       // hand pointing -z, suit sleeve trailing back along +z
   var g = makeHand(side);
-  cy(g, SUIT, 0.075, 0.061, 0.62, 0, 0, 0.34, 14).rotation.x = Math.PI / 2;
   return g;
 }
 
@@ -895,7 +894,7 @@ function setupCtrlHand(c, handed) {
   if (c.userData.hand) c.remove(c.userData.hand);
   if (c.userData.arm) { scene.remove(c.userData.arm.up); scene.remove(c.userData.arm.fore); scene.remove(c.userData.arm.elbow); }
   var h = makeHand(side);
-  h.rotation.x = -0.3; c.add(h); c.userData.hand = h; c.userData.side = side; c.userData.arm = makeVrArm();
+  h.rotation.x = -0.3; c.add(h); c.userData.hand = h; c.userData.side = side; c.userData.arm = null;
   if (side === -1) { var wr = makeWrist(); wr.position.set(side * 0.055, 0.01, 0.07); wr.rotation.y = side * Math.PI / 2; h.add(wr); c.userData.wrist = wr; drawWrist(wr); }
   if (side === 1) { var hold = new THREE.Group(); hold.position.set(0, 0.06, -0.1); h.add(hold); vrItems = addItems(hold); showHeld(vrItems, me.held); }
 }
