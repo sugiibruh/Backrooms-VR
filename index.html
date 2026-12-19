@@ -38,12 +38,18 @@
   #vf i{position:absolute;width:34px;height:34px;border:2px solid rgba(240,240,240,.85)}
   #vf .c1{left:34px;top:30px;border-right:0;border-bottom:0}#vf .c2{right:34px;top:30px;border-left:0;border-bottom:0}
   #vf .c3{left:34px;bottom:30px;border-right:0;border-top:0}#vf .c4{right:34px;bottom:30px;border-left:0;border-top:0}
+  #vitals{position:fixed;left:14px;bottom:64px;width:170px;display:none;z-index:4}
+  .vb{display:flex;align-items:center;gap:6px;font-size:11px;color:#e8dea0;margin:3px 0;text-shadow:0 1px 2px #000}
+  .vb span{width:54px}
+  .vb i{flex:1;height:9px;background:rgba(0,0,0,.6);border:1px solid #5a4f1e;display:block}
+  .vb u{display:block;height:100%;width:100%;background:#cfe08a}
 </style>
 </head>
 <body>
 <div id="visor"></div>
 <div id="hud"></div>
 <div id="hotbar"></div>
+<div id="vitals"><div class="vb"><span>Stamina</span><i><u id="vSt"></u></i></div><div class="vb"><span>Food</span><i><u id="vFd" style="background:#e3b45a"></u></i></div><div class="vb"><span>Thirst</span><i><u id="vTh" style="background:#7fb6d8"></u></i></div></div>
 <div id="toast"></div>
 <div id="vf"><div id="vfrec"></div><div id="vftime"></div><div id="vfbat">BATT [|||]</div><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i></div>
 <div id="menu"><div id="card">
@@ -63,7 +69,7 @@
   <div class="row"><label>Volume <input type="range" id="optVol" min="0" max="100" value="40"></label><label>Look speed <input type="range" id="optSens" min="30" max="200" value="100"></label></div>
   <h2>Play</h2>
   <div class="row"><button id="btnDesktop">Play on desktop</button><button id="btnVR" disabled>Checking VR...</button></div>
-  <p>Desktop: WASD walk, hold Shift to run, F flashlight, click to use the held item, Tab or I opens this menu.<br>VR: left stick walk, press the left stick in to run, right stick turn, left trigger flashlight, right trigger use item, grip changes item, X / Y opens options.</p>
+  <p>Desktop: WASD walk, hold Shift to run, F flashlight, click to use the held item, Tab or I opens this menu.<br>VR: left stick walk, press the left stick in to run, right stick turn, left trigger flashlight, right trigger use item, right stick click changes item, trigger and grip bend your fingers, X / Y opens options.</p>
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -80,6 +86,8 @@ var renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.4;
 try { renderer.xr.setReferenceSpaceType('local-floor'); } catch (e) {}
 document.body.appendChild(renderer.domElement);
 var scene = new THREE.Scene();
@@ -95,6 +103,7 @@ var lamp = new THREE.PointLight(0xfff4d0, 0.55, 16, 1.6);   // soft fill that fo
 scene.add(lamp);
 var flash = new THREE.SpotLight(0xfff2d0, 0, 22, 0.42, 0.45, 1.2);
 camera.add(flash); flash.position.set(0.1, -0.1, 0); camera.add(flash.target); flash.target.position.set(0, 0, -5);
+flash.castShadow = true; flash.shadow.mapSize.set(1024, 1024); flash.shadow.camera.near = 0.2; flash.shadow.camera.far = 22; flash.shadow.bias = -0.0004; flash.visible = false;
 var maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 // ---------- Texture helpers ----------
@@ -132,7 +141,7 @@ function damage(g, w, h, wall) {
 }
 
 // ---------- Wall patterns (tile = 2m wide x 3m tall) ----------
-function wallCanvas(kind) {
+function wallCanvasOld(kind) {
   var w = 256, h = 384, c = cv(w, h), g = c.getContext('2d'), x, y;
   var base = ['#88894a', '#8c8a50', '#8f8d4e', '#84864a', '#8a8650', '#898b4c', '#8b8c4e'][kind];
   g.fillStyle = base; g.fillRect(0, 0, w, h);
@@ -220,7 +229,32 @@ function ceilCanvas(kind, bump) {
   return c;
 }
 
-var wallMats = [0, 1, 2, 3, 4, 5, 6].map(function (k) { return new THREE.MeshStandardMaterial({ map: tex(wallCanvas(k)), roughness: 0.93, metalness: 0 }); });
+function wallCanvas(kind) {                      // watered-silk stripe with chevron moire (reference image)
+  var w = 256, h = 384, c = cv(w, h), g = c.getContext('2d'), x, y, col;
+  var tints = ['#a9b25a', '#abb35c', '#a6af58', '#aeb55e', '#a8b05b', '#aab35a', '#abb45c'];
+  g.fillStyle = tints[kind % 7]; g.fillRect(0, 0, w, h);
+  for (col = 0; col < 4; col++) {
+    var cx0 = col * 64;
+    for (x = 3; x < 62; x += 2.5) {
+      var edge = Math.abs(x - 32) / 32;
+      g.strokeStyle = (Math.floor(x * 2) % 2) ? 'rgba(205,214,120,0.24)' : 'rgba(96,108,40,0.18)'; g.lineWidth = 1; g.beginPath();
+      for (y = 0; y <= h; y += 4) {
+        var kink = Math.abs(((y + col * 37) % 96) - 48) / 48;
+        var px = cx0 + x + (kink - 0.5) * 7 * (1 - edge * 0.6) + Math.sin(y * 0.045 + x * 0.3) * 0.8;
+        if (y === 0) g.moveTo(px, y); else g.lineTo(px, y);
+      }
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(70,80,28,0.35)'; g.fillRect(cx0, 0, 2, h);
+    g.fillStyle = 'rgba(215,224,135,0.4)'; g.fillRect(cx0 + 3, 0, 1, h);
+    g.fillStyle = 'rgba(215,224,135,0.22)'; g.fillRect(cx0 + 10, 0, 1, h);
+  }
+  damage(g, w, h, true);
+  return c;
+}
+var _wt = {};
+function wallTexFor(k) { return _wt[k] || (_wt[k] = tex(wallCanvas(k))); }
+var wallMats = [0, 1, 2, 3, 4, 5, 6].map(function (k) { return new THREE.MeshStandardMaterial({ map: wallTexFor(k), bumpMap: wallTexFor(k), bumpScale: 0.35, roughness: 0.93, metalness: 0 }); });
 var floorMats = [0, 1, 2].map(function (k) { return new THREE.MeshStandardMaterial({ map: tex(floorCanvas(k)), bumpMap: tex(floorCanvas(k, true), true), bumpScale: 1.2, roughness: 0.97 }); });
 var ceilMats = [0, 1, 2].map(function (k) { return new THREE.MeshStandardMaterial({ map: tex(ceilCanvas(k)), bumpMap: tex(ceilCanvas(k, true), true), bumpScale: 1.5, roughness: 0.95 }); });
 var pillarMat = new THREE.MeshStandardMaterial({ color: 0x8c8d4f, roughness: 0.92 });
@@ -248,6 +282,34 @@ var patchMat = new THREE.MeshStandardMaterial({ color: 0x1b1409, roughness: 1, p
 var stairMat = new THREE.MeshStandardMaterial({ color: 0x6f5b2e, roughness: 0.97 });
 var frameMat = new THREE.MeshStandardMaterial({ color: 0x3a2f18, roughness: 0.7 });
 var glassMat = new THREE.MeshStandardMaterial({ color: 0xc9cf94, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+
+// ---------- Atrium shaft textures ----------
+function shaftCanvas() {
+  var w = 1024, h = 256, c = cv(w, h), g = c.getContext('2d'), i, x;
+  g.fillStyle = '#8d8f4f'; g.fillRect(0, 0, w, h);
+  grain(g, w, h, 14);
+  for (x = 0; x < w; x += 128 + Math.floor(rnd() * 90)) { g.fillStyle = 'rgba(190,192,110,0.35)'; g.fillRect(x, 0, 14, h); }   // pale columns
+  var ox2 = 20;
+  while (ox2 < w - 140) {
+    var ow = 110 + Math.floor(rnd() * 130), oy = 36 + Math.floor(rnd() * 26), oh = 150 + Math.floor(rnd() * 40);
+    g.fillStyle = '#14160a'; g.fillRect(ox2, oy, ow, oh);
+    if (rnd() < 0.55) { g.fillStyle = 'rgba(170,172,100,' + (0.25 + rnd() * 0.4) + ')'; g.fillRect(ox2 + 8, oy + oh * 0.55, ow * (0.3 + rnd() * 0.5), oh * 0.4); }
+    if (rnd() < 0.3) { g.fillStyle = '#b9bb6c'; g.fillRect(ox2 + ow * 0.2, oy + 4, ow * 0.6, oh * 0.3); }
+    g.fillStyle = '#a9ab63'; g.fillRect(ox2 - 4, oy + oh, ow + 8, 6);                                     // sill
+    ox2 += ow + 30 + Math.floor(rnd() * 80);
+  }
+  g.fillStyle = '#5f6038'; g.fillRect(0, 0, w, 14); g.fillStyle = '#a4a667'; g.fillRect(0, h - 8, w, 8);   // slab edges
+  var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = maxAniso; return t;
+}
+var shaftTex = shaftCanvas();
+var shaftMats = [], ledgeMats = [];
+for (var si_ = 1; si_ <= 10; si_++) {
+  var bri_ = 0.04 + 0.92 * Math.pow(1 - (si_ - 1) / 10, 1.7);
+  shaftMats.push(new THREE.MeshBasicMaterial({ map: shaftTex, color: new THREE.Color(bri_, bri_, bri_ * 0.92), side: THREE.DoubleSide, fog: false }));
+  ledgeMats.push(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55 * bri_, 0.56 * bri_, 0.31 * bri_), fog: false }));
+}
+var darkMat = new THREE.MeshBasicMaterial({ color: 0x0b0c07, side: THREE.BackSide, fog: false });
+var voidMat = new THREE.MeshBasicMaterial({ color: 0x020302, fog: false });
 
 // ---------- Deterministic world ----------
 function hash(a, b, s) {
@@ -298,7 +360,7 @@ function buildChunk(cx, cz) {
   var wallMat = wallMats[wk], floorMat = floorMats[hash(rx, rz, SEED + 22) % 3], ceilMat = ceilMats[hash(rx, rz, SEED + 33) % 3];
   var i, j, k;
 
-  var fl = new THREE.Mesh(planeUV(-Math.PI / 2), floorMat); fl.position.set(ox + CHUNK / 2, 0, oz + CHUNK / 2); group.add(fl);
+  var fl = new THREE.Mesh(planeUV(-Math.PI / 2), floorMat); fl.position.set(ox + CHUNK / 2, 0, oz + CHUNK / 2); fl.receiveShadow = true; group.add(fl);
   var ce = new THREE.Mesh(planeUV(Math.PI / 2), ceilMat); ce.position.set(ox + CHUNK / 2, H, oz + CHUNK / 2); group.add(ce);
 
   // raised-roof soffits where a neighbour is lower
@@ -330,11 +392,13 @@ function buildChunk(cx, cz) {
   group.add(inst);
 
   // ---- random architecture ----
-  var avoid = [], steps = [];
-  function near0(x, z, rad) { return spawn && Math.hypot(x, z) < rad; }
+  var avoid = [], steps = [], holes = [];
+  var ATR = { x0: 6, x1: 18, z0: 5, z1: 17 };
+  function near0(x, z, rad) { return spawn && (Math.hypot(x, z) < rad || (x > ATR.x0 - 5 && x < ATR.x1 + 5 && z > ATR.z0 - 5 && z < ATR.z1 + 5)); }
+  if (spawn) avoid.push(ATR);
   function pickMat() { return r() < 0.8 ? wallMat : wallMats[Math.floor(r() * wallMats.length)]; }
   function solid(w, h, d, x, y, z, m) {
-    var o = new THREE.Mesh(scaledBox(w, h, d), m); o.position.set(x, y, z); group.add(o);
+    var o = new THREE.Mesh(scaledBox(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; group.add(o);
     cols.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }); return o;
   }
   function skirt(w, d, x, z, grow) { var s = new THREE.Mesh(new THREE.BoxGeometry(w + grow, 0.14, d + grow), skirtMat); s.position.set(x, 0.07, z); group.add(s); }
@@ -358,9 +422,9 @@ function buildChunk(cx, cz) {
   for (k = 0; k < np; k++) {
     var sz = sizes[Math.floor(r() * sizes.length)], px = ox + cell(8), pz = oz + cell(8);
     if (near0(px, pz, 5)) continue;
-    solid(sz[0], H, sz[1], px, H / 2, pz, r() < 0.5 ? pillarMat : pickMat()); skirt(sz[0], sz[1], px, pz, 0.18);
+    solid(sz[0], H, sz[1], px, H / 2, pz, wallMat); skirt(sz[0], sz[1], px, pz, 0.18);
   }
-  if (spawn) { solid(1.2, H, 1.2, 3, H / 2, -5, pillarMat); skirt(1.2, 1.2, 3, -5, 0.18); }
+  if (spawn) { solid(1.2, H, 1.2, 3, H / 2, -5, wallMat); skirt(1.2, 1.2, 3, -5, 0.18); }
 
   // plain wall segments, some with graffiti
   var nw = 1 + Math.floor(r() * 3);
@@ -398,7 +462,7 @@ function buildChunk(cx, cz) {
   for (k = 0; k < nsl; k++) {
     var sx = ox + 3 + r() * 14, sz2 = oz + 3 + r() * 14, slen = 3 + r() * 3.5, ang = (0.35 + r() * 1.1) * (r() < 0.5 ? 1 : -1);
     if (near0(sx, sz2, 9)) continue;
-    var sm = new THREE.Mesh(scaledBox(slen, H, 0.25), pickMat()); sm.position.set(sx, H / 2, sz2); sm.rotation.y = ang; group.add(sm);
+    var sm = new THREE.Mesh(scaledBox(slen, H, 0.25), pickMat()); sm.position.set(sx, H / 2, sz2); sm.rotation.y = ang; sm.castShadow = sm.receiveShadow = true; group.add(sm);
     for (var t = -slen / 2 + 0.2; t <= slen / 2 - 0.2; t += 0.4) {
       var qx = sx + Math.cos(ang) * t, qz = sz2 - Math.sin(ang) * t;
       cols.push({ x0: qx - 0.24, x1: qx + 0.24, z0: qz - 0.24, z1: qz + 0.24 });
@@ -416,13 +480,13 @@ function buildChunk(cx, cz) {
   // dark worn patches in the carpet
   if (r() < 0.5) {
     var pw = 1.4 + r() * 1.4, pm2 = new THREE.Mesh(new THREE.PlaneGeometry(pw, pw * (0.8 + r() * 0.5)), patchMat);
-    pm2.rotation.x = -Math.PI / 2; pm2.position.set(ox + 3 + r() * 14, 0.006, oz + 3 + r() * 14); if (!near0(pm2.position.x, pm2.position.z, 4)) group.add(pm2);
+    pm2.rotation.x = -Math.PI / 2; pm2.position.set(ox + 3 + r() * 14, 0.006, oz + 3 + r() * 14); if (!near0(pm2.position.x, pm2.position.z, 4)) { group.add(pm2); avoid.push({ x0: pm2.position.x - pw, x1: pm2.position.x + pw, z0: pm2.position.z - pw, z1: pm2.position.z + pw }); }
   }
 
   // windows: walls with openings, sill, header, frame and a faint glass pane
   function partAt(horiz, cx, cz, t0, t1, th, y0, y1, m, collide) {
     var len = t1 - t0, mid = (t0 + t1) / 2, x = horiz ? cx + mid : cx, z = horiz ? cz : cz + mid, w = horiz ? len : th, d = horiz ? th : len, hh = y1 - y0;
-    var o = new THREE.Mesh(scaledBox(w, hh, d), m); o.position.set(x, y0 + hh / 2, z); group.add(o);
+    var o = new THREE.Mesh(scaledBox(w, hh, d), m); o.position.set(x, y0 + hh / 2, z); o.castShadow = o.receiveShadow = true; group.add(o);
     if (collide) cols.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
   }
   var nwin = r() < 0.8 ? 1 + Math.floor(r() * 2) : 0;
@@ -466,8 +530,20 @@ function buildChunk(cx, cz) {
     stepBox(ns * run, total, land, ns * rise);
   }
 
+  // holes in the floor: one big shaft near spawn, rare small pits elsewhere
+  if (spawn) { holes.push(ATR); buildShaft(group, ATR); }
+  else if (r() < 0.14) {
+    var hw = 2 + r() * 1.6, hdp = 2 + r() * 1.6, hx = ox + 2 + r() * (CHUNK - 4 - hw), hz = oz + 2 + r() * (CHUNK - 4 - hdp);
+    var hr = { x0: hx, x1: hx + hw, z0: hz, z1: hz + hdp };
+    if (!overlaps(cols, hr.x0, hr.x1, hr.z0, hr.z1, 0.7) && !overlaps(avoid, hr.x0, hr.x1, hr.z0, hr.z1, 0.7) && !overlaps(steps, hr.x0, hr.x1, hr.z0, hr.z1, 0.7)) {
+      holes.push(hr);
+      var pit = new THREE.Mesh(new THREE.BoxGeometry(hw, 14, hdp), darkMat); pit.position.set(hx + hw / 2, -7, hz + hdp / 2); group.add(pit);
+    }
+  }
+  if (holes.length) { fl.geometry.dispose(); fl.geometry = holeFloor(holes, ox, oz); fl.position.set(ox, 0, oz); }
+
   scene.add(group);
-  return { group: group, cols: cols, panels: panels, steps: steps };
+  return { group: group, cols: cols, panels: panels, steps: steps, holes: holes };
 }
 function disposeChunk(c) {
   scene.remove(c.group);
@@ -529,6 +605,53 @@ function groundAt(x, z) {
   return best;
 }
 
+// ---------- Hole helpers ----------
+function holeFloor(holes, ox, oz) {
+  var sh = new THREE.Shape();
+  sh.moveTo(0, -CHUNK); sh.lineTo(CHUNK, -CHUNK); sh.lineTo(CHUNK, 0); sh.lineTo(0, 0); sh.lineTo(0, -CHUNK);
+  holes.forEach(function (h) {
+    var p = new THREE.Path(), x0 = h.x0 - ox, x1 = h.x1 - ox, y0 = -(h.z1 - oz), y1 = -(h.z0 - oz);
+    p.moveTo(x0, y0); p.lineTo(x0, y1); p.lineTo(x1, y1); p.lineTo(x1, y0); p.lineTo(x0, y0); sh.holes.push(p);
+  });
+  var g = new THREE.ShapeGeometry(sh), uv = g.attributes.uv, pos = g.attributes.position;
+  for (var i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 2, pos.getY(i) / 2);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+function buildShaft(group, A) {
+  var w = A.x1 - A.x0, d = A.z1 - A.z0, cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2, N = 10, LH = 3, i, p;
+  for (i = 1; i <= N; i++) {
+    var yc = -LH * (i - 0.5), m = shaftMats[i - 1], lm = ledgeMats[i - 1], ly = -LH * i;
+    p = new THREE.Mesh(new THREE.PlaneGeometry(d, LH), m); p.position.set(A.x0, yc, cz); p.rotation.y = Math.PI / 2; group.add(p);
+    p = new THREE.Mesh(new THREE.PlaneGeometry(d, LH), m); p.position.set(A.x1, yc, cz); p.rotation.y = -Math.PI / 2; group.add(p);
+    p = new THREE.Mesh(new THREE.PlaneGeometry(w, LH), m); p.position.set(cx, yc, A.z0); group.add(p);
+    p = new THREE.Mesh(new THREE.PlaneGeometry(w, LH), m); p.position.set(cx, yc, A.z1); p.rotation.y = Math.PI; group.add(p);
+    p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, 0.35), lm); p.position.set(cx, ly, A.z0 + 0.175); group.add(p);
+    p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, 0.35), lm); p.position.set(cx, ly, A.z1 - 0.175); group.add(p);
+    p = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.2, d), lm); p.position.set(A.x0 + 0.175, ly, cz); group.add(p);
+    p = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.2, d), lm); p.position.set(A.x1 - 0.175, ly, cz); group.add(p);
+  }
+  p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), voidMat); p.rotation.x = -Math.PI / 2; p.position.set(cx, -LH * N - 0.5, cz); group.add(p);
+  [[w + 0.5, 0.25, cx, A.z0 - 0.125], [w + 0.5, 0.25, cx, A.z1 + 0.125]].forEach(function (b) { var r1 = new THREE.Mesh(new THREE.BoxGeometry(b[0], 0.1, b[1]), skirtMat); r1.position.set(b[2], 0.05, b[3]); group.add(r1); });
+  [[A.x0 - 0.125], [A.x1 + 0.125]].forEach(function (b) { var r2 = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, d), skirtMat); r2.position.set(b[0], 0.05, cz); group.add(r2); });
+}
+function holeAt(x, z) {
+  var pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK);
+  for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) {
+    var c = chunks[(pcx + dx) + ',' + (pcz + dz)]; if (!c) continue;
+    for (var i = 0; i < c.holes.length; i++) { var h = c.holes[i]; if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1) return true; }
+  }
+  return false;
+}
+function nearHole(x, z, pad) {
+  var pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK);
+  for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) {
+    var c = chunks[(pcx + dx) + ',' + (pcz + dz)]; if (!c) continue;
+    for (var i = 0; i < c.holes.length; i++) { var h = c.holes[i]; if (x > h.x0 - pad && x < h.x1 + pad && z > h.z0 - pad && z < h.z1 + pad) return true; }
+  }
+  return false;
+}
+
 // ---------- Hazmat suit look ----------
 function suitTexture() {
   var c = cv(128, 256), g = c.getContext('2d');
@@ -580,20 +703,37 @@ function addItems(parent) {
 }
 function showHeld(arr, t) { if (!arr) return; for (var i = 1; i <= 3; i++) arr[i].visible = (i === t); }
 
-// ---------- Gloves + sleeves ----------
-function gloveDown(g, y, side) {                 // hand hanging along -y
-  bx(g, GLOVE, 0.09, 0.1, 0.045, 0, y, 0);
-  for (var f = 0; f < 4; f++) bx(g, GLOVE, 0.019, 0.07, 0.022, -0.03 + f * 0.02, y - 0.085, -0.012).rotation.x = -0.35;
-  var th = bx(g, GLOVE, 0.025, 0.06, 0.025, side * 0.058, y, -0.02); th.rotation.z = -side * 0.5;
-  cy(g, GLOVE, 0.062, 0.062, 0.06, 0, y + 0.075, 0, 12);
+// ---------- Gloves: articulated hand (3 joints per finger, 2 on the thumb) ----------
+function seg(parent, len, r) {
+  var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, len, 8), GLOVE); m.rotation.x = Math.PI / 2; m.position.z = -len / 2; parent.add(m);
+  var j = new THREE.Mesh(new THREE.SphereGeometry(r * 1.02, 8, 6), GLOVE); j.position.z = -len; parent.add(j);
 }
-function makeFwdArm(side) {                       // hand pointing -z, sleeve trailing back along +z
-  var g = new THREE.Group();
-  bx(g, GLOVE, 0.085, 0.04, 0.1, 0, 0, -0.05);
-  for (var f = 0; f < 4; f++) bx(g, GLOVE, 0.017, 0.022, 0.07, -0.03 + f * 0.02, 0, -0.135).rotation.x = 0.3;
-  var th = bx(g, GLOVE, 0.025, 0.025, 0.06, side * 0.055, 0.005, -0.06); th.rotation.y = side * 0.6;
-  cy(g, GLOVE, 0.06, 0.06, 0.06, 0, 0, 0.045, 14).rotation.x = Math.PI / 2;
-  cy(g, SUIT, 0.1, 0.075, 0.62, 0, 0, 0.37, 14).rotation.x = Math.PI / 2;
+function makeHand(side) {                         // fingers along -z, palm faces -side (inward), thumb on +y
+  var g = new THREE.Group(), joints = [], thumb = [];
+  bx(g, GLOVE, 0.036, 0.085, 0.085, 0, 0, -0.05);
+  sph(g, GLOVE, 0.05, 0.45, 0.9, 0.95, 0, 0, -0.05);
+  cy(g, GLOVE, 0.063, 0.063, 0.05, 0, 0, 0.0, 14).rotation.x = Math.PI / 2;            // taped cuff
+  var defs = [[0.032, [0.042, 0.03, 0.024], 0.0098], [0.011, [0.047, 0.034, 0.026], 0.0102], [-0.011, [0.043, 0.031, 0.024], 0.0096], [-0.031, [0.034, 0.025, 0.02], 0.0088]];
+  defs.forEach(function (d) {
+    var j1 = new THREE.Group(); j1.position.set(0, d[0], -0.092); g.add(j1); seg(j1, d[1][0], d[2]);
+    var j2 = new THREE.Group(); j2.position.z = -d[1][0]; j1.add(j2); seg(j2, d[1][1], d[2] * 0.95);
+    var j3 = new THREE.Group(); j3.position.z = -d[1][1]; j2.add(j3); seg(j3, d[1][2], d[2] * 0.9);
+    joints.push([j1, j2, j3]);
+  });
+  sph(g, GLOVE, 0.03, 0.7, 1, 1.2, 0, 0.034, -0.035);
+  var t1 = new THREE.Group(); t1.position.set(0, 0.04, -0.03); t1.rotation.x = 0.55; g.add(t1); seg(t1, 0.042, 0.0115);
+  var t2 = new THREE.Group(); t2.position.z = -0.042; t1.add(t2); seg(t2, 0.033, 0.0105); thumb = [t1, t2];
+  g.userData.set = function (ix, gr, th) {
+    var c = [ix, gr, gr * 0.97, gr * 0.94];
+    for (var f = 0; f < 4; f++) { joints[f][0].rotation.x = [0.07, 0, -0.05, -0.11][f] * (1 - c[f]); joints[f][0].rotation.y = side * (0.08 + c[f] * 1.25); joints[f][1].rotation.y = side * (0.1 + c[f] * 1.45); joints[f][2].rotation.y = side * (0.05 + c[f] * 1.0); }
+    thumb[0].rotation.x = 0.55 - th * 0.2; thumb[0].rotation.y = side * th * 0.55; thumb[1].rotation.y = side * th * 0.9;
+  };
+  g.userData.set(0.2, 0.2, 0.2);
+  return g;
+}
+function makeFwdArm(side) {                       // hand pointing -z, suit sleeve trailing back along +z
+  var g = makeHand(side);
+  cy(g, SUIT, 0.1, 0.075, 0.62, 0, 0, 0.34, 14).rotation.x = Math.PI / 2;
   return g;
 }
 
@@ -608,7 +748,7 @@ function makeAvatar() {
     body.add(leg); legs.push(leg);
     var arm = new THREE.Group(); arm.position.set(s * 0.3, 1.46, 0);
     cy(arm, SUIT, 0.095, 0.075, 0.6, 0, -0.3, 0, 12);
-    gloveDown(arm, -0.67, s);
+    var hd0 = makeHand(s); hd0.position.y = -0.64; hd0.rotation.x = -Math.PI / 2; hd0.userData.set(0.35, 0.4, 0.3); arm.add(hd0); arm.userData.hand = hd0;
     body.add(arm); arms.push(arm);
     if (s === 1) { var hold = new THREE.Group(); hold.position.set(0, -0.72, -0.08); arm.add(hold); items = addItems(hold); }
   });
@@ -649,6 +789,7 @@ function animateAvatar(a, speed, dt, held) {
   a.legs[0].rotation.x = p * sw; a.legs[1].rotation.x = -p * sw;
   a.arms[0].rotation.x = -p * sw * 0.95;
   a.arms[1].rotation.x = held ? -0.75 - p * sw * 0.15 : p * sw * 0.95;
+  a.arms[1].userData.hand.userData.set(held ? 0.7 : 0.35, held ? 0.85 : 0.4, held ? 0.5 : 0.3);
   a.body.position.y = Math.abs(p) * (0.025 + run * 0.04) * Math.min(speed / 2.1, 1);
   a.body.rotation.x = -run * 0.2;
 }
@@ -694,16 +835,70 @@ vm.add(vmL); vm.add(vmR); vm.visible = false;
 var vmHold = new THREE.Group(); vmHold.position.set(0, 0.06, -0.1); vmR.add(vmHold);
 var vmItems = addItems(vmHold);
 
-// ---------- VR gloves + sleeves on the controllers ----------
+// ---------- first-person hand poses (desktop) ----------
+var vmPose = { l: [0.2, 0.2, 0.2], r: [0.2, 0.2, 0.2] };
+function updateVmHands() {
+  var tr = me.held ? [0.75, 0.85, 0.5] : [0.2, 0.2, 0.2], tl = me.flash ? [0.5, 0.65, 0.5] : [0.2, 0.2, 0.2];
+  for (var q = 0; q < 3; q++) { vmPose.r[q] += (tr[q] - vmPose.r[q]) * 0.2; vmPose.l[q] += (tl[q] - vmPose.l[q]) * 0.2; }
+  vmR.userData.set(vmPose.r[0], vmPose.r[1], vmPose.r[2]); vmL.userData.set(vmPose.l[0], vmPose.l[1], vmPose.l[2]);
+}
+
+// ---------- VR gloves + sleeves on the controllers (built once the handedness is known) ----------
 var vrItems = null;
 var ctrls = [0, 1].map(function (i) {
-  var c = renderer.xr.getController(i), g = makeFwdArm(i === 0 ? -1 : 1);
-  g.rotation.x = -0.3; c.add(g); rig.add(c);
-  if (i === 1) { var hold = new THREE.Group(); hold.position.set(0, 0.06, -0.1); g.add(hold); vrItems = addItems(hold); }
+  var c = renderer.xr.getController(i); rig.add(c);
   var ray = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 3, 6).rotateX(Math.PI / 2).translate(0, 0, -1.5), new THREE.MeshBasicMaterial({ color: 0xffe9a0, fog: false }));
   ray.visible = false; c.add(ray); c.userData.ray = ray;
   return c;
 });
+// two-bone arm for the VR controllers: shoulder follows the head, elbow solved from the hand position
+var UP = new THREE.Vector3(0, 1, 0), _s = new THREE.Vector3(), _w = new THREE.Vector3(), _e = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _hp2 = new THREE.Vector3(), _hd2 = new THREE.Vector3(), _rt = new THREE.Vector3(), _dd = new THREE.Vector3();
+function makeVrArm() {
+  function limb(rt, rb) { var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, 1, 12), SUIT); m.frustumCulled = false; m.visible = false; scene.add(m); return m; }
+  var elbow = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), SUIT); elbow.visible = false; elbow.frustumCulled = false; scene.add(elbow);
+  return { up: limb(0.08, 0.098), fore: limb(0.068, 0.085), elbow: elbow };
+}
+function placeLimb(m, a, b) { _dd.subVectors(b, a); var len = _dd.length(); m.position.copy(a).addScaledVector(_dd, 0.5); m.quaternion.setFromUnitVectors(UP, _dd.normalize()); m.scale.set(1, Math.max(len, 0.01), 1); }
+function updateVrArm(c) {
+  var arm = c.userData.arm; if (!arm) return;
+  var on = renderer.xr.isPresenting && !!c.userData.src;
+  arm.up.visible = arm.fore.visible = arm.elbow.visible = on; if (!on) return;
+  var side = c.userData.side;
+  camera.getWorldPosition(_hp2); camera.getWorldDirection(_hd2); _hd2.y = 0; if (_hd2.lengthSq() < 1e-6) _hd2.set(0, 0, -1); _hd2.normalize();
+  _rt.set(-_hd2.z, 0, _hd2.x);
+  _s.copy(_hp2).addScaledVector(_rt, side * 0.19).addScaledVector(_hd2, -0.04); _s.y -= 0.24;
+  c.updateMatrixWorld(true); _w.set(0, 0, 0.03); c.localToWorld(_w);
+  _d.subVectors(_w, _s); var dist = _d.length(); if (dist < 0.05) return; _d.divideScalar(dist);
+  var L = Math.max(0.29, dist / 1.98), half = dist / 2, hh = Math.sqrt(Math.max(0, L * L - half * half));
+  _p.set(side * 0.35, -1, 0.15); _p.addScaledVector(_d, -_p.dot(_d)); _p.normalize();
+  _e.copy(_s).addScaledVector(_d, half).addScaledVector(_p, hh);
+  placeLimb(arm.up, _s, _e); placeLimb(arm.fore, _e, _w); arm.elbow.position.copy(_e);
+}
+function makeWrist() {
+  var cn = cv(256, 128), t = new THREE.CanvasTexture(cn);
+  var m = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.065), new THREE.MeshBasicMaterial({ map: t, transparent: true, fog: false, side: THREE.DoubleSide, toneMapped: false }));
+  m.userData.c = cn; return m;
+}
+function drawWrist(m) {
+  var g = m.userData.c.getContext('2d'); g.clearRect(0, 0, 256, 128); g.fillStyle = 'rgba(8,10,4,0.85)'; g.fillRect(0, 0, 256, 128);
+  var rows = [['STA', vitals.st, '#cfe08a'], ['FOOD', vitals.food, '#e3b45a'], ['H2O', vitals.thirst, '#7fb6d8']];
+  g.font = 'bold 26px "Courier New",monospace'; g.textBaseline = 'middle';
+  rows.forEach(function (r, i) {
+    var y = 22 + i * 40; g.fillStyle = '#e8dea0'; g.textAlign = 'left'; g.fillText(r[0], 10, y);
+    g.fillStyle = '#1a1608'; g.fillRect(90, y - 11, 150, 22);
+    g.fillStyle = r[1] < 20 ? '#d8553a' : r[2]; g.fillRect(90, y - 11, 150 * Math.max(0, r[1]) / 100, 22);
+  });
+  m.material.map.needsUpdate = true;
+}
+function setupCtrlHand(c, handed) {
+  var side = handed === 'left' ? -1 : 1;
+  if (c.userData.hand) c.remove(c.userData.hand);
+  if (c.userData.arm) { scene.remove(c.userData.arm.up); scene.remove(c.userData.arm.fore); scene.remove(c.userData.arm.elbow); }
+  var h = makeHand(side); cy(h, SUIT, 0.085, 0.07, 0.14, 0, 0, 0.09, 14).rotation.x = Math.PI / 2;
+  h.rotation.x = -0.3; c.add(h); c.userData.hand = h; c.userData.side = side; c.userData.arm = makeVrArm();
+  if (side === -1) { var wr = makeWrist(); wr.position.set(side * 0.055, 0.01, 0.07); wr.rotation.y = side * Math.PI / 2; h.add(wr); c.userData.wrist = wr; drawWrist(wr); }
+  if (side === 1) { var hold = new THREE.Group(); hold.position.set(0, 0.06, -0.1); h.add(hold); vrItems = addItems(hold); showHeld(vrItems, me.held); }
+}
 
 // ---------- Audio: fluorescent buzz, room tone, footsteps ----------
 var AC = null, master = null, noiseBuf = null, fixtures = [], stepDist = 0, audioT = 0, volume = 0.4;
@@ -909,6 +1104,27 @@ var menuOpen = true, desktopActive = false, locked = false, yaw = 0, pitch = 0, 
 var NAMES = ['Almond', 'Wanderer', 'Hazmat-7', 'Lost One', 'Damp Carpet', 'Fluorescent', 'Noclip', 'Moth', 'Level Zero', 'Wallpaper', 'Survivor', 'Drifter'];
 function randomName() { return NAMES[Math.floor(Math.random() * NAMES.length)] + '-' + (10 + Math.floor(Math.random() * 90)); }
 
+// ---------- Vitals: stamina, food, thirst ----------
+var vitals = { st: 100, food: 100, thirst: 100, exh: false, delay: 0, barT: 0, warnT: 0 };
+function renderBars() {
+  var b = [['vSt', vitals.st, '#cfe08a'], ['vFd', vitals.food, '#e3b45a'], ['vTh', vitals.thirst, '#7fb6d8']];
+  b.forEach(function (x) { var e = $(x[0]); e.style.width = Math.max(0, x[1]) + '%'; e.style.background = x[1] < 20 ? '#d8553a' : x[2]; });
+}
+function updateVitals(dt, running, moving) {
+  var low = vitals.food < 20 || vitals.thirst < 20;
+  if (running) {
+    vitals.st = Math.max(0, vitals.st - 18 * dt); vitals.delay = 0.9;
+    if (vitals.st <= 0 && !vitals.exh) { vitals.exh = true; toast('Out of breath. Walk to recover.'); }
+  } else {
+    vitals.delay -= dt;
+    if (vitals.delay <= 0) { vitals.st = Math.min(100, vitals.st + (moving ? 10 : 16) * (low ? 0.5 : 1) * dt); if (vitals.exh && vitals.st >= 25) vitals.exh = false; }
+  }
+  vitals.food = Math.max(0, vitals.food - 0.14 * dt); vitals.thirst = Math.max(0, vitals.thirst - 0.21 * dt);
+  vitals.warnT -= dt;
+  if (vitals.warnT <= 0 && (vitals.thirst < 20 || vitals.food < 20)) { vitals.warnT = 45; toast(vitals.thirst < vitals.food ? 'You are thirsty.' : 'You are hungry.'); }
+  vitals.barT -= dt; if (vitals.barT <= 0) { vitals.barT = 0.1; renderBars(); }
+}
+
 // ---------- Inventory ----------
 var INV = [null, { name: 'Camcorder', n: 1, max: 1 }, { name: 'Water', n: 3, max: 9 }, { name: 'Food', n: 3, max: 9 }];
 var toastTimer = 0;
@@ -940,6 +1156,8 @@ function useItem() {
   if (t === 1) { me.rec = !me.rec; toast(me.rec ? 'Recording' : 'Stopped recording'); refreshOverlays(); return; }
   var it = INV[t]; if (it.n <= 0) return;
   it.n--; sipSound(t === 3);
+  if (t === 2) vitals.thirst = Math.min(100, vitals.thirst + 40); else vitals.food = Math.min(100, vitals.food + 35);
+  renderBars();
   toast((t === 2 ? 'You drink some water. ' : 'You eat some food. ') + it.n + ' left.');
   if (it.n === 0) setHeld(0); else invRefresh();
 }
@@ -956,6 +1174,7 @@ function refreshOverlays() {
   visor.style.display = (play && opt.visor) ? 'block' : 'none';
   vf.style.display = (play && me.held === 1 && me.rec) ? 'block' : 'none';
   hotbar.style.display = play ? 'flex' : 'none';
+  $('vitals').style.display = play ? 'block' : 'none';
 }
 function lockPointer() { try { var p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
 $('nameIn').value = me.name;
@@ -1053,7 +1272,7 @@ function vrToggle(on) {
 
 var raycaster = new THREE.Raycaster(), rotM = new THREE.Matrix4(), padPrev = {};
 ctrls.forEach(function (c) {
-  c.addEventListener('connected', function (e) { c.userData.src = e.data; });
+  c.addEventListener('connected', function (e) { c.userData.src = e.data; setupCtrlHand(c, e.data.handedness); });
   c.addEventListener('disconnected', function () { c.userData.src = null; });
 });
 function edge(i, k, pressed) { var key = i + '_' + k, was = padPrev[key]; padPrev[key] = pressed; return pressed && !was; }
@@ -1080,8 +1299,16 @@ function readVR() {
       else if (hand === 'left') me.flash = !me.flash;
       else useItem();
     }
-    if (edge(i, 'g', b[1] && b[1].pressed) && !vp.open) cycleItem();
-    if (b[3] && b[3].pressed) out.run = true;
+    if (hand === 'right' && edge(i, 's', b[3] && b[3].pressed) && !vp.open) cycleItem();
+    if (hand === 'left' && b[3] && b[3].pressed) out.run = true;
+    var hd = c.userData.hand;
+    if (hd) {
+      var tg = vp.open ? [b[0] ? b[0].value * 0.6 : 0, 0.95, 0.7]
+        : [b[0] ? b[0].value : 0, b[1] ? b[1].value : 0, ((b[3] && (b[3].touched || b[3].pressed)) || (b[4] && b[4].touched) || (b[5] && b[5].touched)) ? 1 : 0.15];
+      var ps = hd.userData.pose || (hd.userData.pose = [0.2, 0.2, 0.2]);
+      for (var q = 0; q < 3; q++) ps[q] += (tg[q] - ps[q]) * 0.35;
+      hd.userData.set(ps[0], ps[1], ps[2]);
+    }
     var ax = gp.axes.length >= 4 ? gp.axes[2] : gp.axes[0], ay = gp.axes.length >= 4 ? gp.axes[3] : gp.axes[1];
     if (hand === 'left') { out.mx = ax; out.mz = ay; } else if (hand === 'right') out.turn = ax;
   });
@@ -1104,16 +1331,16 @@ btnVR.onclick = function () {
 
 // ---------- Main loop ----------
 var clock = new THREE.Clock(), headPos = new THREE.Vector3(), headDir = new THREE.Vector3(), tD = new THREE.Vector3(), tR = new THREE.Vector3(), tA = new THREE.Vector3(), tB = new THREE.Vector3();
-var turnReady = true, bobPhase = 0, vfT = 0;
+var turnReady = true, bobPhase = 0, vfT = 0, wristT = 0, fall = { on: false, vy: 0 }, safe = { x: 0, z: 4 };
 function snapTurn(a) {
   camera.getWorldPosition(tA); rig.rotation.y += a; rig.updateMatrixWorld(true); camera.getWorldPosition(tB);
   rig.position.x += tA.x - tB.x; rig.position.z += tA.z - tB.z;
 }
 function frame() {
   var dt = Math.min(clock.getDelta(), 0.05), inVR = renderer.xr.isPresenting, t = gameTime();
-  var fwd = 0, strafe = 0, speed = 2.1;
+  var fwd = 0, strafe = 0, speed = 2.1, wantRun = false;
   if (inVR) {
-    var x = readVR(); if (x.run) speed = 4.6;
+    var x = readVR(); wantRun = !!x.run;
     if (!vp.open) {
       fwd = Math.abs(x.mz) > 0.15 ? -x.mz : 0; strafe = Math.abs(x.mx) > 0.15 ? x.mx : 0;
       if (Math.abs(x.turn) > 0.7) { if (turnReady) { snapTurn(x.turn > 0 ? -Math.PI / 6 : Math.PI / 6); turnReady = false; } } else if (Math.abs(x.turn) < 0.3) turnReady = true;
@@ -1125,9 +1352,14 @@ function frame() {
     if (desktopActive && !menuOpen) {
       if (keys.KeyW || keys.ArrowUp) fwd++; if (keys.KeyS || keys.ArrowDown) fwd--;
       if (keys.KeyD || keys.ArrowRight) strafe++; if (keys.KeyA || keys.ArrowLeft) strafe--;
-      if (keys.ShiftLeft || keys.ShiftRight) speed = 4.6;
+      if (keys.ShiftLeft || keys.ShiftRight) wantRun = true;
     }
   }
+  var moving = !!(fwd || strafe), starving = vitals.food <= 0 || vitals.thirst <= 0;
+  var runNow = wantRun && moving && !vitals.exh && vitals.st > 0 && !starving;
+  if (runNow) speed = 4.6;
+  if (starving) speed *= 0.75;
+  updateVitals(dt, runNow, moving);
   var bx0 = rig.position.x, bz0 = rig.position.z;
   if (fwd || strafe) {
     camera.getWorldDirection(tD); tD.y = 0; if (tD.lengthSq() < 1e-6) tD.set(0, 0, -1); tD.normalize(); tR.set(-tD.z, 0, tD.x);
@@ -1136,18 +1368,31 @@ function frame() {
     collide(rig.position);
   }
   var moved = Math.hypot(rig.position.x - bx0, rig.position.z - bz0);
-  rig.position.y += (groundAt(rig.position.x, rig.position.z) - rig.position.y) * Math.min(1, dt * 14);
+  var gy = groundAt(rig.position.x, rig.position.z), inHole = holeAt(rig.position.x, rig.position.z);
+  if (fall.on && !inHole && rig.position.y > -0.4) { fall.on = false; fall.vy = 0; }
+  if (fall.on || (inHole && gy === 0 && rig.position.y < 0.3)) {
+    fall.on = true; fall.vy = Math.max(fall.vy - 14 * dt, -22); rig.position.y += fall.vy * dt;
+    if (rig.position.y < -27) { fall.on = false; fall.vy = 0; rig.position.set(safe.x, 0, safe.z); toast('You fell. Back on solid ground.'); }
+  } else {
+    rig.position.y += (gy - rig.position.y) * Math.min(1, dt * 14);
+    if (!nearHole(rig.position.x, rig.position.z, 1.3)) { safe.x = rig.position.x; safe.z = rig.position.z; }
+  }
   rig.updateMatrixWorld(true); camera.getWorldPosition(headPos); camera.getWorldDirection(headDir);
   var key = Math.floor(headPos.x / CHUNK) + ',' + Math.floor(headPos.z / CHUNK);
   if (key !== lastKey) { updateChunks(headPos.x, headPos.z); lastKey = key; }
-  lamp.position.set(headPos.x, 2.1, headPos.z); flash.intensity = me.flash ? 2.6 : 0;
+  lamp.position.set(headPos.x, 2.1, headPos.z); flash.intensity = me.flash ? 2.6 : 0; flash.visible = me.flash;
   updateLights(t); updatePlayers(dt);
   netTick(dt, headPos.x, headPos.z, Math.atan2(-headDir.x, -headDir.z));
   updateAudio(dt, moved);
 
   vm.visible = !inVR && desktopActive && !menuOpen;
+  if (vm.visible) updateVmHands();
   var rn = (moved / Math.max(dt, 0.001)) > 3 ? 1.9 : 1; bobPhase += moved * 6.5;
   vm.position.set(Math.sin(bobPhase * 0.5) * 0.01 * rn, Math.abs(Math.sin(bobPhase * 0.5)) * 0.016 * rn, 0);
+  if (!inVR) camera.position.y = EYE - Math.abs(Math.sin(bobPhase * 0.5)) * 0.03 * rn;
+  ctrls.forEach(function (c) { updateVrArm(c); });
+  wristT -= dt;
+  if (inVR && wristT <= 0) { wristT = 0.25; ctrls.forEach(function (c) { if (c.userData.wrist) drawWrist(c.userData.wrist); }); }
   vfT -= dt;
   if (vfT <= 0 && vf.style.display === 'block') {
     vfT = 0.5; var d = new Date(), pad = function (n) { return ('0' + n).slice(-2); };
